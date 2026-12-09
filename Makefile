@@ -30,7 +30,7 @@ phoenix:  ## run Phoenix on http://localhost:6006 (traces are kept in data/phoen
 	PHOENIX_WORKING_DIR=data/phoenix PHOENIX_TELEMETRY_ENABLED=false \
 	PHOENIX_AGENTS_DISABLE_BASH=true PHOENIX_AGENTS_DISABLE_WEB_ACCESS=true \
 	PHOENIX_AGENTS_DISABLE_GITHUB=true \
-	uvx --from arize-phoenix==21.0.0 phoenix serve
+	uvx --python 3.12 --from arize-phoenix==22.2.0 phoenix serve
 
 web-install:  ## install the UI's npm packages into web/node_modules (exact versions from the lockfile)
 	cd web && npm ci
