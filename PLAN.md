@@ -205,7 +205,7 @@ by anchor instead of repeating them. The phase doc links in with
 |---|---|
 | Data | CUAD v1 (510 contracts, 41 categories, lawyer-labelled spans) |
 | Scope | 12 fields, 3 per group (final pick in Phase 0) |
-| LLM | OpenRouter, open-weight. Extraction: DeepSeek V4 Flash (kept in E1.1; text only). Multimodal parse: one vision LLM, chosen in 3a3 from DeepSeek V4.1 Flash and Kimi K2.6. `response_format: json_schema` + `require_parameters: true` |
+| LLM | OpenRouter, open-weight. Extraction: DeepSeek V4 Flash (kept in E1.1; text only). Multimodal parse: one vision LLM, chosen in 3a3 from DeepSeek V4.1 Flash and Kimi K2.6. `response_format: json_schema` + `require_parameters: true`. Local (Phase 5, experiment only): Qwen3.8-27B, GGUF `UD-Q4_K_XL`, served by llama.cpp `llama-server` (build 12973) on one RTX 3090 (24 GB). The engine and the model live outside the project, in one machine folder `$LLM_HOME` (`~/llm`, set in `~/.bashrc`, layout in `~/llm/README.md`): `engines/llama.cpp-b12973/` and `models/unsloth/Qwen3.8-27B-GGUF/`, with `models/SHA256SUMS`. This was set up before Phase 5 and is not a part. `make llm` builds its paths from `$LLM_HOME` and checks the build. OpenRouter stays the default for the app and all other runs |
 | Validation | Pydantic (always; provider schema enforcement is not guaranteed) |
 | Parsers | pypdf (naive, free) vs Docling (layout, local, free) vs vision LLM (page images, paid) |
 | Fields in the app | Picked from a list (12 chips in 4 groups), not typed: deterministic, no extra paid call, only measured fields (user decision, 2026-11-16). The free-text planner of the brief is cut. The model always extracts all 12; the API keeps the chosen ones |
@@ -214,7 +214,7 @@ by anchor instead of repeating them. The phase doc links in with
 | Serve | **Local only, one user (the user).** One FastAPI process serves the API and the React (Vite) + daisyUI app at `localhost:8000`. No auth, rate limit or spend cap: the only guards are the per-call token limits and a credit limit on the OpenRouter key. No Docker, CI or deploy work; they are README "future work" |
 | Libraries | Popular, maintained, 0 open advisories (npm/PyPI + OSV, checked 2026-11-15). API: fastapi, uvicorn, python-multipart, sse-starlette. UI: react, vite, TypeScript, tailwindcss + daisyui, lucide-react, @tanstack/react-query, react-pdf, eventsource-parser. Observability: arize-phoenix-otel, openinference-instrumentation-openai, structlog. Lockfiles committed (`uv.lock`, `web/package-lock.json`) |
 | Tooling | Python 3.12, uv, pytest, ruff, Jupyter, Makefile |
-| Time | 3 weeks, one part per working day (see Roadmap). No time estimates inside docs |
+| Time | 3 weeks, one part per working day (see Roadmap). Phase 5 is a week-4 extension. No time estimates inside docs |
 
 ## Candidate 12 fields (confirmed in Phase 0d)
 
@@ -268,6 +268,9 @@ Settings (`.env`): `OPENROUTER_API_KEY`; `DOCINTEL_MODEL` (default `deepseek/dee
 E1.1); `DOCINTEL_PROVIDER` (default `parasail`, with no backup provider); `TRACING` (default on); `APP_DB` (the app
 tables; tests use a temp file).
 
+Phase 5 adds settings for the local server (names and the local cost rule decided in 5b). Local runs keep using
+`runs`, `predictions`, `scores` and `llm_calls`, with a model name that shows the run is local.
+
 ## Experiment discipline (every phase)
 
 - Every run gets an entry in `EXPERIMENTS.md`: ID, question/hypothesis, data (split, N docs),
@@ -318,6 +321,10 @@ day. Parts were merged to fit; the router and the free-text planner are cut (REA
 | 3 | 4c | UI shell | React + Vite + daisyUI: field chips, drop zone, sample tiles, analyze card (stage pill, row reveal, Issue found / Passed), `make app` | done |
 | 3 | 4c2 | PDF pane + highlights | UI split into `lib/`, `hooks/`, `features/`; react-pdf pane, quote boxes, evidence boxes in amber, click to scroll and pulse | done |
 | 3 | 4c3 | review + e2e + demo | review card (Modify / Accept, undo), Passed, Copy JSON, fixtures from stored answers, one Playwright e2e, demo script | done |
+| 4 (ext.) | 5a | local engine + model | take stock (GPU, build, sha256), quant names, KV memory math, first start, curl, one json_schema call, `make llm` with a build check, why not Ollama/vLLM/SGLang | todo |
+| 4 (ext.) | 5a2 | measure + decide | thinking, context size, KV cache type, slots, quant file, from real runs on a short and the longest dev contract; dev run time estimate | todo |
+| 4 (ext.) | 5b | client switch | local base URL + key from settings, no provider block, local cost rule, runner estimate, pilot, fake-server test | todo |
+| 4 (ext.) | 5c | local run + E5 | comparison rule first, dev run, compare with OpenRouter Qwen3.8 and DeepSeek, bootstrap, chart, E5, README rows | todo |
 
 ---
 
@@ -610,6 +617,68 @@ on the internet for many users (auth, limits, spend cap, Postgres, Docker, CI), 
 
 ---
 
+## Phase 5: local model (Qwen3.8-27B, 4-bit, one RTX 3090)
+
+**Why:** E1.1 ran `qwen/qwen3.8-27b` on OpenRouter (run `20261102-194826`): F1 0.78, the highest cost ($0.883) and
+the slowest p95 (209.8 s). Running the same weights at home costs no API money. The question: what does 4-bit on one
+GPU change in quality, speed and cost?
+
+**Done when:** one dev run of local Qwen3.8 on `cuad_txt`, scored under the current rules, in one compare table with
+the OpenRouter Qwen3.8 run and the kept DeepSeek V4 Flash run (`20261102-200003`): P/R/F1 with paired bootstrap,
+p50/p95, cost per contract, bad answers. Logged as E5, with new rows in the README Results. Dev only.
+
+**Learning checkpoint:** explain what 4-bit quantization does to a model and where it shows in the numbers; how the
+24 GB is split (weights, KV cache, context); why local and OpenRouter latency are not measured the same way (one GPU
+and its slots, against a provider's many machines); when you would run a model at home instead of paying per token.
+
+Out of scope (README future work): the parser grid with the local model, a local vision parser, and an app switch to
+the local model.
+
+> **5a Local server (user decisions):** "Install llama.cpp with CUDA on the RTX 3090 and serve Qwen3.8-27B as a GGUF
+> 4-bit file with `llama-server` (OpenAI-style API). Memory budget first: weights + KV cache + context, from evidence
+> in `llm_calls` (Qwen3.8 on dev: prompt p50 6.7k, p95 31k, max 48k tokens; output up to 24k with thinking on). The
+> quant file, context size, KV cache type, parallel slots and thinking on or off are user decisions, from measured
+> peak GPU memory and tokens per second on one dev contract. `make llm` starts the server with a pinned llama.cpp
+> release and model file. Checkpoint: one `curl` with a json_schema `response_format`; the answer fits the schema.
+> No `src/` code. Compare llama-server to running a local Node server."
+
+> The 5a prompt did not fit one doc, so it is split in two. llama.cpp (build 12973, built from source with CUDA) and
+> the model file (`UD-Q4_K_XL`) were already on the PC from an earlier benchmark, so nothing is installed. Before
+> Phase 5 they were moved into one machine folder, `$LLM_HOME` (`~/llm`: `engines/`, `models/`, `README.md`), shared
+> by every project, like Node or Postgres. 5a is the engine, the model, the memory math and the first calls. 5a2
+> measures and decides:
+
+> **5a Local engine + model:** "Take stock of the machine (GPU, engine build, model sha256 against
+> `$LLM_HOME/models/SHA256SUMS`) and how to manage engines and models under `$LLM_HOME` (download, check, remove,
+> update; Ollama's commands next to them). Quant names and bits per weight from
+> the real file list. The KV cache math from `config.json` (hybrid model: 16 of 64 layers), checked against the
+> server log. First start with a starting setup (32k, one slot, f16), `curl` the routes, one Kubient call with prompt
+> v1 and `response_format(ContractFields)`, checked with Pydantic. `make llm` with a build check. Why llama.cpp and
+> not Ollama, vLLM or SGLang. Compare llama-server to an Express server. No `src/` code, no test file."
+
+> **5a2 Measure + decide (user decisions):** "Needs 5a. Measure on Kubient (short) and the longest dev contract
+> (about 48k prompt tokens): peak GPU memory, prompt and output speed, output tokens, `finish_reason`, the answer
+> checked with Pydantic and the gold labels. User decisions with evidence tables: thinking on or off (E1.1 had it on),
+> context size (prompt plus all output), KV cache f16 or q8_0, slots 1 or 2, and the quant file. The estimated dev
+> run time for the chosen setup. Update `make llm`. The choices go in `EXPERIMENTS.md` as setup notes for E5."
+
+> **5b Client switch (user decisions):** "Needs 5a. Point `call_llm` at the local server through settings, not a copy
+> of the client: base URL and key from `.env`, no OpenRouter `provider` block when local, a model name that shows the
+> run is local. The cost of a local call is a user decision ($0, or GPU watts times seconds times the electricity
+> price, with watts from `nvidia-smi`). The runner's estimate reads OpenRouter's price list, so it needs a local path.
+> Concurrency matches the server's slots. Pilot with `--limit 3`. Test: extend the fake-server test in
+> `tests/test_llm.py` for the local settings. OpenRouter stays the default; the app does not change."
+
+> **5c Local run + E5 (user decisions):** "Needs 5b. Before the run, the user writes and commits the comparison rule:
+> what 'as good' means (F1 gap with a paired bootstrap range, against the noise floor of about 0.02) and how to read
+> latency and cost for a local run. Same setup as E1.1, so only where the model runs changes: dev, `cuad_txt`, prompt
+> v1, temperature 0, `--retries 0` (the runner's default is now 2), the same thinking setting. One full dev run,
+> scored under the current rules; the E1.1 runs already carry these rules from E1.2 (check the rules hash). One
+> compare table, paired bootstrap, a chart of F1 against cost per contract and p95, and the errors only the local run
+> makes (a sign of 4-bit damage). E5 in `EXPERIMENTS.md` and new rows in the README Results. Dev only."
+
+---
+
 ## Verification (overall)
 
 - `make test` green after every part.
@@ -618,3 +687,4 @@ on the internet for many users (auth, limits, spend cap, Postgres, Docker, CI), 
   the final table.
 - Local: `make app`, then `curl -F sample_id=kubient -F fields=parties -F fields=renewal_term
   localhost:8000/v1/extract` returns cited JSON, and the UI shows the same answer with highlights.
+- Phase 5: `make llm` serves the local model, and the E5 numbers trace to `run_id`s like every other row.

@@ -217,7 +217,7 @@ We are building a doc intel pipeline. It looks at the pdf docs and returns the d
 - Even with low CER the quotes can not match because of small errors at the places that matter.
 - For scanned PDFs pypdf always fails as there is no text in the pdfs. In that case the only option we have is Docling or Vision models.
 
-# Phase 4:
+# Phase 4: Web app
 - API and SSE
     - Added an API to parse and return page labels with quotes
     - Added error scenarios like timeout, too long, no answer
@@ -252,6 +252,12 @@ We are building a doc intel pipeline. It looks at the pdf docs and returns the d
         - add spans in the pipeline
         - Now we use phynix and turn tracing on so that we can see traces
 
+# Phase 5: Local Model
+- A local machine has two things. 1. Engine(Ex: llama.cpp or vLLM) 2. Model weights
+- What fits on GPU. 1. Weights 2. KV-cache and extra space
+- If weights don't fit on the GPU it spills over the rest on to the systems RAM and the response will become very slow. So we need to calculate the memory the model would take before we load it onto the GPU than after.
+- Pinning the numbers of engine and weights file keeps the answer honest. Chaning the build of the engine or the weights file can change the response totally so when we are putting numbers we need to pin the engine and file numbers too. This keeps the result honest.
+- 
 
 
 ## Notes to remember
