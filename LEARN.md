@@ -252,12 +252,21 @@ We are building a doc intel pipeline. It looks at the pdf docs and returns the d
         - add spans in the pipeline
         - Now we use phynix and turn tracing on so that we can see traces
 
-# Phase 5: Local Model
+# Phase 5: Local Model on 3090
 - A local machine has two things. 1. Engine(Ex: llama.cpp or vLLM) 2. Model weights
 - What fits on GPU. 1. Weights 2. KV-cache and extra space
 - If weights don't fit on the GPU it spills over the rest on to the systems RAM and the response will become very slow. So we need to calculate the memory the model would take before we load it onto the GPU than after.
 - Pinning the numbers of engine and weights file keeps the answer honest. Chaning the build of the engine or the weights file can change the response totally so when we are putting numbers we need to pin the engine and file numbers too. This keeps the result honest.
-- 
+- llama.cpp not Ollama because Ollama hides the parameters to pass to set context size, slots, cache type.
+- llama.cpp not vLLM or SGLang because
+    - Both are servers built for many users
+    - They are very fast in serving many users at once as they share them between multiple GPUs
+    - In out case its mostly one user and one GPU. Our run servers few calls at once not a lot.
+    - They support different quantized formats(AWQ GPTQ). GGFU support is limited.
+    - vLLM takes 90% of the VRAM at start. So with 24Gib it would be hard to support long context.
+    - They install as large python packages with PyTorch and CUDA libraries. Here llama.cpp is just one program.
+- When Qwen 27b is run locally it generates 42 tokens/sec on 3090. On average to generate 10k tokens it'll take 4 minutes. Which is 42*60*4=10000 tokens. This is very slow. That is why we decide to run locally or remote.
+
 
 
 ## Notes to remember
