@@ -253,10 +253,12 @@ We are building a doc intel pipeline. It looks at the pdf docs and returns the d
         - Now we use phynix and turn tracing on so that we can see traces
 
 # Phase 5: Local Model on 3090
+
+## 1. Stock of the machine
 - A local machine has two things. 1. Engine(Ex: llama.cpp or vLLM) 2. Model weights
 - What fits on GPU. 1. Weights 2. KV-cache and extra space
 - If weights don't fit on the GPU it spills over the rest on to the systems RAM and the response will become very slow. So we need to calculate the memory the model would take before we load it onto the GPU than after.
-- Pinning the numbers of engine and weights file keeps the answer honest. Chaning the build of the engine or the weights file can change the response totally so when we are putting numbers we need to pin the engine and file numbers too. This keeps the result honest.
+- Pinning the numbers of engine and weights file keeps the answer honest. Changing the build of the engine or the weights file can change the response totally so when we are putting numbers we need to pin the engine and file numbers too. This keeps the result honest.
 - llama.cpp not Ollama because Ollama hides the parameters to pass to set context size, slots, cache type.
 - llama.cpp not vLLM or SGLang because
     - Both are servers built for many users
@@ -266,8 +268,42 @@ We are building a doc intel pipeline. It looks at the pdf docs and returns the d
     - vLLM takes 90% of the VRAM at start. So with 24Gib it would be hard to support long context.
     - They install as large python packages with PyTorch and CUDA libraries. Here llama.cpp is just one program.
 - When Qwen 27b is run locally it generates 42 tokens/sec on 3090. On average to generate 10k tokens it'll take 4 minutes. Which is 42*60*4=10000 tokens. This is very slow. That is why we decide to run locally or remote.
+    - How to choose:
+        - Quality: Which models are good for a task? our evals answer it
+        - Fit: Do the weights, KV cache fit on the GPUs VRAM
+        - Speed: Is bandwidth / GB of model weights is fast enough, gives the speed at which it writes. No of cores also decide the speed at which it processes the input.
+- What is the task -> good enough model -> what fits on the hardware -> engine -> settings -> measure
 
+## 2. Quantization
+- We convert the weights from 16bits(BF16) to 8bit or 4bits. This is called quantization.
+- There is a difference between GB and GiB. GB is 1,000,000,000 bytes. GiB is 1,073,741,824 bytes. Hugging Face shows GB, and llama.cpp shows GiB and MiB. Example: `17.66 GB is 16.44 GiB`.
+- For the model that we have Qwen3.8-27b. Here 27b is the number of parameters this model has. Its originally trained and each weight is 16bit and as a result its total size is 54.6 Gb.
+- BPW is the average model's weight size in bits. Its GGUF model file size / total number of weights.
+    - Ex: Qwen3.8-27b-UD-IQ4_XS.GGUF is of size: 14.35 GB and the total number of weights is 27B. BPW = 14.35 GB / 25 B = 4.2.
+    - Now the model file says IQ4 which is 4 bit but the BPW is 4.2 why? this is because to keep the model accurate some of the important weights are left at higher bits. So for different quantization there is different BPW and that changes the accuracy of the model. 
+    - UD-Q4_K_M, here the size of the file is 16.56 GB and BPW is 4.9. Here	"M" is medium. Some weights kept at 5 or 6 bits.
+    - UD-Q4_K_XL, size 17.66 GB, BPW 5.2. "XL": more weights kept at higher bits. Our file.
+    - UD-Q5_K_M, 9.87 GB, 5.8, 5-bit weights
+    - UD-Q6_K, 21.98 GB, 6.4, 6-bit, very close to the original.
+    - Q8_0, 29.05 GB, 8.5, 8-bit, almost the same as the original. Does not fit on 3090.
 
+## 3. Memory Budget
+- We can know the setup works before we start
+- What goes on to the GPU.
+    - The weights. The actual file of the model.
+    - KV cache. As the context grows the KV cache grows.
+    - A fixed size. For the other layers of the model.
+    - Working buffer. This is for GPU CUDA own memory.
+- Calculate KV cache: This depends on the models number and types of layers, KV heads and bytes per weight. We can calculate using the `config.json` file of the model on HF.
+    - Four the model that we are using Qwen3.8 27B
+    - There are 64 hidden layers, 4 heads and 256 head dimensions.
+    - Out of the above 64 layers only 16 are active. This is a hybrid model.
+    - So KV bytes per token = layers with a KV cache  x 2 (K and V) x KV heads x head size x bytes per number
+                            = 16(layers)              x 2(K and V)  x 4(heads) x 256       x 2(bytes) =  65,536 bytes = 64 KiB
+    - So per token sent to the original model(16 bit) the KV cache taken by each token is 64Kib. So if a context of 64k tokens would take = 64000 x 64 Kib = 4000 Mib = 4GiB.
+    - The KV cache halves for every 8 bit and half of that for 4 bit. So at 4 bit quantized the size of KV cache for 64K context length = 1 GiB
+- So including KV cache, extra memory and desktop usage it'll take about 6.7 GiB that leaves about 17.3 GiB for model weights on a 24GB GPU.
+    - In that case Q4 models are great or any model with weights less than 17Gb or MoE models which would load just few models at once that is less than 17Gb should be fine.
 
 ## Notes to remember
 - If notebook locked your db
