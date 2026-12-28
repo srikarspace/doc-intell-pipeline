@@ -322,7 +322,7 @@ day. Parts were merged to fit; the router and the free-text planner are cut (REA
 | 3 | 4c2 | PDF pane + highlights | UI split into `lib/`, `hooks/`, `features/`; react-pdf pane, quote boxes, evidence boxes in amber, click to scroll and pulse | done |
 | 3 | 4c3 | review + e2e + demo | review card (Modify / Accept, undo), Passed, Copy JSON, fixtures from stored answers, one Playwright e2e, demo script | done |
 | 4 (ext.) | 5a | local engine + model | take stock (GPU, build, sha256), quant names, KV memory math, first start, curl, one json_schema call, `make llm` with a build check, why not Ollama/vLLM/SGLang | todo |
-| 4 (ext.) | 5a2 | measure + decide | thinking, context size, KV cache type, slots, quant file, from real runs on a short and the longest dev contract; dev run time estimate | todo |
+| 4 (ext.) | 5a2 | measure + decide | `evals/llm_probe.py`; thinking level, context size, KV cache type, slots, model file (Qwen3.8, or Qwen4-35B-A3B as a second candidate), from real calls on a short and the longest dev contract; dev run time estimate | todo |
 | 4 (ext.) | 5b | client switch | local base URL + key from settings, no provider block, local cost rule, runner estimate, pilot, fake-server test | todo |
 | 4 (ext.) | 5c | local run + E5 | comparison rule first, dev run, compare with OpenRouter Qwen3.8 and DeepSeek, bootstrap, chart, E5, README rows | todo |
 
@@ -661,6 +661,14 @@ the local model.
 > checked with Pydantic and the gold labels. User decisions with evidence tables: thinking on or off (E1.1 had it on),
 > context size (prompt plus all output), KV cache f16 or q8_0, slots 1 or 2, and the quant file. The estimated dev
 > run time for the chosen setup. Update `make llm`. The choices go in `EXPERIMENTS.md` as setup notes for E5."
+
+> Changed while writing 5a2. The calls go through a small module, `evals/llm_probe.py` (user's choice). The second
+> candidate is Qwen4-35B-A3B (`UD-IQ4_XS`, engine tag b13719, already on the PC; user's idea), not another Qwen3.8 file.
+> Thinking has three levels (off, low, xhigh), because the chat template knows them. Found: E1.1's Qwen3.8 run mixed
+> thinking levels. ModelRun served 18 of 52 contracts with 462 to 991 hidden tokens; the other 34 had 4,154 to 23,695.
+> For 5b: `llm_timeout_s` (120 s) is too short for local calls with thinking. For 5c: "the same thinking setting" can
+> match only the 34 contracts, so report the two groups apart. If Qwen4 runs too, it is a different model, so its gap
+> says nothing about 4-bit.
 
 > **5b Client switch (user decisions):** "Needs 5a. Point `call_llm` at the local server through settings, not a copy
 > of the client: base URL and key from `.env`, no OpenRouter `provider` block when local, a model name that shows the
