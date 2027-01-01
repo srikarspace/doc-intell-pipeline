@@ -53,12 +53,13 @@ clean:  ## delete caches and builds (keeps data/, .venv/ and web/node_modules/)
 	rm -rf .pytest_cache .ruff_cache notebooks/.ipynb_checkpoints web/dist web/test-results web/playwright-report
 
 LLM_HOME ?= $(HOME)/llm
-LLAMA_BUILD := 12973
-LLAMA_SERVER ?= $(LLM_HOME)/engines/llama.cpp-b$(LLAMA_BUILD)/build/bin/llama-server
+LLAMA_TAG := b13719
+LLAMA_COMMIT := 525dba5
+LLAMA_SERVER ?= $(LLM_HOME)/engines/llama.cpp-$(LLAMA_TAG)/build/bin/llama-server
 LLM_MODEL ?= $(LLM_HOME)/models/unsloth/Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-Q4_K_XL.gguf
 
-llm:  ## serve the local model on http://localhost:8080 (needs llama.cpp build 12973 and the model file)
-	@$(LLAMA_SERVER) --version 2>&1 | grep -q "build $(LLAMA_BUILD)" || \
-	  { echo "expected llama.cpp build $(LLAMA_BUILD) at $(LLAMA_SERVER)"; exit 1; }
+llm:  ## serve the local model on http://localhost:8080 (needs llama.cpp b13719 and the model file)
+	@$(LLAMA_SERVER) --version 2>&1 | grep -q "commit $(LLAMA_COMMIT)" || \
+	  { echo "expected llama.cpp $(LLAMA_TAG) (commit $(LLAMA_COMMIT)) at $(LLAMA_SERVER)"; exit 1; }
 	$(LLAMA_SERVER) -m $(LLM_MODEL) --alias qwen3.8-27b-local --host 127.0.0.1 --port 8080 \
-	  -ngl 99 -fa on -c 32768 -np 1
+	  -ngl 99 -fa on -c 65536 -np 1 -ctk q8_0 -ctv q8_0

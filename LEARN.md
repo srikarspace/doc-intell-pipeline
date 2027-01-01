@@ -305,6 +305,12 @@ We are building a doc intel pipeline. It looks at the pdf docs and returns the d
 - So including KV cache, extra memory and desktop usage it'll take about 6.7 GiB that leaves about 17.3 GiB for model weights on a 24GB GPU.
     - In that case Q4 models are great or any model with weights less than 17Gb or MoE models which would load just few models at once that is less than 17Gb should be fine.
 
+## 4. Measure and decide
+- The server reservs its memory when it starts. We findout at once if this works becuase it can fail with larger context prompts and also most of the assigned memory can be used by thinking itself. We wait for minutes and then we don't see answers. So when setting up memory to the server we need to use the longest contracts instead of the shortest. **Size the context for the longest contract and all the thinking**.
+- We have to measure above because the run takes hours and if something breaks all the work is wasted and its expensive.
+- 
+
+
 ## Notes to remember
 - If notebook locked your db
     - check `lsof data/docintel.duckdb`. Returns the PID where there is a connection.

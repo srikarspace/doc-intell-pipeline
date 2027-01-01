@@ -321,8 +321,8 @@ day. Parts were merged to fit; the router and the free-text planner are cut (REA
 | 3 | 4c | UI shell | React + Vite + daisyUI: field chips, drop zone, sample tiles, analyze card (stage pill, row reveal, Issue found / Passed), `make app` | done |
 | 3 | 4c2 | PDF pane + highlights | UI split into `lib/`, `hooks/`, `features/`; react-pdf pane, quote boxes, evidence boxes in amber, click to scroll and pulse | done |
 | 3 | 4c3 | review + e2e + demo | review card (Modify / Accept, undo), Passed, Copy JSON, fixtures from stored answers, one Playwright e2e, demo script | done |
-| 4 (ext.) | 5a | local engine + model | take stock (GPU, build, sha256), quant names, KV memory math, first start, curl, one json_schema call, `make llm` with a build check, why not Ollama/vLLM/SGLang | todo |
-| 4 (ext.) | 5a2 | measure + decide | `evals/llm_probe.py`; thinking level, context size, KV cache type, slots, model file (Qwen3.8, or Qwen4-35B-A3B as a second candidate), from real calls on a short and the longest dev contract; dev run time estimate | todo |
+| 4 (ext.) | 5a | local engine + model | take stock (GPU, build, sha256), quant names, KV memory math, first start, curl, one json_schema call, `make llm` with an engine check, why not Ollama/vLLM/SGLang | todo |
+| 4 (ext.) | 5a2 | measure + decide | `evals/llm_probe.py`; thinking level, context size (64k standard), KV cache type, MTP, slots, model file (Qwen3.8, or Qwen4-35B-A3B as a second candidate), from real calls on a short and the longest dev contract; dev run time estimate | todo |
 | 4 (ext.) | 5b | client switch | local base URL + key from settings, no provider block, local cost rule, runner estimate, pilot, fake-server test | todo |
 | 4 (ext.) | 5c | local run + E5 | comparison rule first, dev run, compare with OpenRouter Qwen3.8 and DeepSeek, bootstrap, chart, E5, README rows | todo |
 
@@ -642,7 +642,7 @@ the local model.
 > release and model file. Checkpoint: one `curl` with a json_schema `response_format`; the answer fits the schema.
 > No `src/` code. Compare llama-server to running a local Node server."
 
-> The 5a prompt did not fit one doc, so it is split in two. llama.cpp (build 12973, built from source with CUDA) and
+> The 5a prompt did not fit one doc, so it is split in two. llama.cpp (`b13719`, built from source with CUDA) and
 > the model file (`UD-Q4_K_XL`) were already on the PC from an earlier benchmark, so nothing is installed. Before
 > Phase 5 they were moved into one machine folder, `$LLM_HOME` (`~/llm`: `engines/`, `models/`, `README.md`), shared
 > by every project, like Node or Postgres. 5a is the engine, the model, the memory math and the first calls. 5a2
@@ -652,29 +652,38 @@ the local model.
 > `$LLM_HOME/models/SHA256SUMS`) and how to manage engines and models under `$LLM_HOME` (download, check, remove,
 > update; Ollama's commands next to them). Quant names and bits per weight from
 > the real file list. The KV cache math from `config.json` (hybrid model: 16 of 64 layers), checked against the
-> server log. First start with a starting setup (32k, one slot, f16), `curl` the routes, one Kubient call with prompt
-> v1 and `response_format(ContractFields)`, checked with Pydantic. `make llm` with a build check. Why llama.cpp and
+> server log. First start with a starting setup (64k, one slot, q8_0), `curl` the routes, one Kubient call with prompt
+> v1 and `response_format(ContractFields)`, checked with Pydantic. `make llm` with an engine check. Why llama.cpp and
 > not Ollama, vLLM or SGLang. Compare llama-server to an Express server. No `src/` code, no test file."
 
 > **5a2 Measure + decide (user decisions):** "Needs 5a. Measure on Kubient (short) and the longest dev contract
 > (about 48k prompt tokens): peak GPU memory, prompt and output speed, output tokens, `finish_reason`, the answer
 > checked with Pydantic and the gold labels. User decisions with evidence tables: thinking on or off (E1.1 had it on),
-> context size (prompt plus all output), KV cache f16 or q8_0, slots 1 or 2, and the quant file. The estimated dev
+> context size (prompt plus all output; 64k is the standard), KV cache f16 or q8_0, MTP on or off, slots 1 or 2, and the
+> quant file. The estimated dev
 > run time for the chosen setup. Update `make llm`. The choices go in `EXPERIMENTS.md` as setup notes for E5."
 
 > Changed while writing 5a2. The calls go through a small module, `evals/llm_probe.py` (user's choice). The second
-> candidate is Qwen4-35B-A3B (`UD-IQ4_XS`, engine tag b13719, already on the PC; user's idea), not another Qwen3.8 file.
+> candidate is Qwen4-35B-A3B (`UD-IQ4_XS`, already on the PC; user's idea), not another Qwen3.8 file.
 > Thinking has three levels (off, low, xhigh), because the chat template knows them. Found: E1.1's Qwen3.8 run mixed
 > thinking levels. ModelRun served 18 of 52 contracts with 462 to 991 hidden tokens; the other 34 had 4,154 to 23,695.
 > For 5b: `llm_timeout_s` (120 s) is too short for local calls with thinking. For 5c: "the same thinking setting" can
 > match only the 34 contracts, so report the two groups apart. If Qwen4 runs too, it is a different model, so its gap
 > says nothing about 4-bit.
+>
+> Changed on 2027-01-01 (user's request): one engine, llama.cpp `b13719` (commit `525dba5`), for every local model, and 64k
+> context as the standard, as in the user's own model notes. All 5a and 5a2 numbers were measured again on it, and MTP was
+> added as a decision. Found: at 64k, Qwen3.8 with full thinking has no room to answer Upjohn (48k prompt). It works with
+> `--reasoning-budget 14000`, or at 96k or 128k. The limit also cuts 7 to 11 of the 34 full-thinking contracts of E1.1, so 5c
+> must name it. Qwen4 fits in 64k at every level. Both models also work at 128k, but Qwen3.8 with MTP does not fit next to
+> the desktop there.
 
-> **5b Client switch (user decisions):** "Needs 5a. Point `call_llm` at the local server through settings, not a copy
+> **5b Client switch (user decisions):** "Needs 5a2, which chose the server setup (`make llm`). Point `call_llm` at the local server through settings, not a copy
 > of the client: base URL and key from `.env`, no OpenRouter `provider` block when local, a model name that shows the
 > run is local. The cost of a local call is a user decision ($0, or GPU watts times seconds times the electricity
 > price, with watts from `nvidia-smi`). The runner's estimate reads OpenRouter's price list, so it needs a local path.
-> Concurrency matches the server's slots. Pilot with `--limit 3`. Test: extend the fake-server test in
+> Concurrency matches the server's slots. Raise `llm_timeout_s` from 120 s: the longest
+> contract took about 300 s with MTP, and 600 to 720 s without it. Pilot with `--limit 3`. Test: extend the fake-server test in
 > `tests/test_llm.py` for the local settings. OpenRouter stays the default; the app does not change."
 
 > **5c Local run + E5 (user decisions):** "Needs 5b. Before the run, the user writes and commits the comparison rule:

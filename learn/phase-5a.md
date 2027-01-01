@@ -44,7 +44,8 @@ Nothing new to install. Both pieces are already on the PC, in one machine folder
 
 - **`LLM_HOME`**: an environment variable that points at that folder, `~/llm`. It is set in `~/.bashrc`:
   `export LLM_HOME="$HOME/llm"`. Like `NODE_PATH` or `JAVA_HOME`.
-- **Engine**: llama.cpp build 12973, built from source with CUDA, at `$LLM_HOME/engines/llama.cpp-b12973`.
+- **Engine**: llama.cpp `b13719`, built from source with CUDA, at `$LLM_HOME/engines/llama.cpp-b13719`. All our
+  local models use this one engine.
 - **Model**: `$LLM_HOME/models/unsloth/Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-Q4_K_XL.gguf`, 17.66 GB.
 
 `~/llm/README.md` explains the folder and its rules. Check that the variable is set:
@@ -71,7 +72,7 @@ our code --(OpenAI-style JSON)--> OpenRouter --> a provider's GPUs     (paid per
 our code --(OpenAI-style JSON)--> llama-server on localhost:8080 --> your RTX 3090   (free per token)
 ```
 
-- **5a2** measures the options (thinking, context size, cache type, slots) on real contracts, and you choose.
+- **5a2** measures the options (thinking, context size, cache type, MTP, slots) on real contracts, and you choose.
 - **5b** points our client at the local server through settings.
 - **5c** runs all 52 dev contracts and compares with Qwen3.8 on OpenRouter and with DeepSeek V4 Flash.
 
@@ -102,12 +103,12 @@ exactly which engine and which file made its numbers.
   Postgres, not like an npm package. Other option: a copy inside `data/`. Then 17 GB is stored twice, and the two
   copies can become different without anyone noticing.
 - **One machine folder, `$LLM_HOME`, with two rules.** Each engine build gets its own folder
-  (`engines/llama.cpp-b12973`), so a new build never changes old numbers. Each model sits under its Hugging Face
+  (`engines/llama.cpp-b13719`), so a new build never changes old numbers. Each model sits under its Hugging Face
   name (`models/unsloth/Qwen3.8-27B-GGUF/`), so the path says where it came from. `ls` shows what you have. Other
   option: loose files in `~/models` and an engine inside another project's folder. Then nobody can tell which
   build or file a project used.
-- **The Makefile pins the build number.** `make llm` stops if the engine is not build 12973. The model file is
-  checked once with its sha256 (Step 1). Other option: check the sha256 on every start. That reads 17 GB each time.
+- **The Makefile pins the engine.** `make llm` stops if the engine is not commit `525dba5`, which is release `b13719`.
+  The model file is checked once with its sha256 (Step 1). Other option: check the sha256 on every start. That reads 17 GB each time.
 - **llama.cpp, not Ollama.** Ollama is a friendly layer around the same kind of engine. It downloads and names
   models for you (`ollama pull`), but it hides the flags we must choose in 5a2: context size, cache type and slots.
   Other option: Ollama. It is easier, but you would set the same flags through its own settings, and learn less.
@@ -136,8 +137,8 @@ writes at about 42 tok/s. The model thinks first. Guess: how long does the call 
 
 <details><summary>Guess, then open</summary>
 
-2 minutes 25 seconds. Reading the prompt took 1.7 s. Writing took 143 s: 6,019 output tokens, mostly thinking
-(22,448 characters of it). The JSON answer itself is only about 1,200 characters.
+3 minutes 15 seconds. Reading the prompt took 1.7 s. Writing took 194 s: 8,152 output tokens, mostly thinking
+(30,381 characters of it). The JSON answer itself is only about 1,200 characters.
 
 So the prompt size almost does not matter. The output size decides the time.
 </details>
@@ -163,7 +164,7 @@ This part creates no files. It adds one Makefile target in Step 7. The machine l
 ~/llm/                                   # $LLM_HOME, shared by every project
 ├── README.md                            # the layout and the everyday commands
 ├── engines/
-│   └── llama.cpp-b12973/build/bin/      # the build this project pins
+│   └── llama.cpp-b13719/build/bin/      # the engine this project pins
 │       ├── llama-server                 # the engine, as an HTTP server
 │       └── llama-bench                  # the speed test
 └── models/
@@ -195,12 +196,12 @@ number changes with what is open: with few windows, it was only 638 MiB.
 Check the engine:
 
 ```sh
-$LLM_HOME/engines/llama.cpp-b12973/build/bin/llama-server --version
-grep -E "^(GGML_CUDA|CMAKE_CUDA_ARCHITECTURES|GGML_CUDA_FA):" $LLM_HOME/engines/llama.cpp-b12973/build/CMakeCache.txt
+$LLM_HOME/engines/llama.cpp-b13719/build/bin/llama-server --version
+grep -E "^(GGML_CUDA|CMAKE_CUDA_ARCHITECTURES|GGML_CUDA_FA):" $LLM_HOME/engines/llama.cpp-b13719/build/CMakeCache.txt
 ```
 
 ```text
-version: 1.1.0-dev (build 12973, commit 59b716523)
+version: 1.2.0-dev (build 1, commit 525dba5)
 built with GNU 13.3.0 for Linux x86_64
 CMAKE_CUDA_ARCHITECTURES:UNINITIALIZED=86
 GGML_CUDA:BOOL=ON
@@ -209,7 +210,9 @@ GGML_CUDA_FA:BOOL=ON
 
 Here, read it like this:
 
-1. **Build 12973** is the version. llama.cpp names each release `b` plus a number. We pin this one.
+1. **Commit `525dba5`** is the version. llama.cpp names each release `b` plus a number, and this commit is `b13719`.
+   It says "build 1" because the folder was downloaded without its git history, so it cannot count the builds. That
+   is why we pin the commit, not the build number.
 2. **`GGML_CUDA=ON`** means it runs on the NVIDIA GPU. Without it, it runs on the CPU, and it is very slow.
 3. **Architecture 86** is the RTX 3090's family (Ampere). The build made GPU code only for this card.
 4. **`GGML_CUDA_FA=ON`** turns on flash attention: a faster and smaller way to use the KV cache.
@@ -287,13 +290,13 @@ Guess: which files fit in 24 GiB with a 64k context? Do Step 3 first, then open 
 
 <details><summary>Guess, then open</summary>
 
-From the Step 3 math: about 6.7 GiB goes to everything but the weights (64k cache, extras, and 2.1 GiB for the
-desktop). That leaves about 17.3 GiB for the weights on the GPU, and about 0.7 GiB of each file stays in normal
-memory.
+From the Step 3 math, with a q8_0 cache: about 5.1 GiB goes to everything but the weights (64k cache, extras, and
+2.1 GiB for the desktop). Programs can use about 23.5 GiB of the card. That leaves about 18.4 GiB for the weights on
+the GPU, and about 0.7 GiB of each file stays in normal memory.
 
 - Every 4-bit file fits, with room to spare.
-- `UD-Q5_K_M` (18.5 GiB) does not fit: it needs about 17.8 GiB on the GPU. With few windows open (638 MiB for the
-  desktop), it would just fit.
+- `UD-Q5_K_M` (18.5 GiB) just fits on paper: it needs about 17.8 GiB on the GPU. Only about 0.6 GiB is left, so a few
+  more open windows can break it.
 - `UD-Q6_K` (20.5 GiB) and `Q8_0` do not fit.
 
 This is paper math only. 5a2 measures the real numbers for your file.
@@ -335,30 +338,31 @@ So, for a few context sizes:
 
 | Context | KV cache, f16 | KV cache, q8_0 (about half) |
 |---|---|---|
-| 32k (32,768) | 2,048 MiB | about 1,090 MiB |
-| 64k | 4,096 MiB | about 2,180 MiB |
-| 96k | 6,144 MiB | about 3,260 MiB |
-| 128k | 8,192 MiB | about 4,350 MiB |
+| 32k (32,768) | 2,048 MiB | 1,088 MiB |
+| **64k (65,536)** | 4,096 MiB | **2,176 MiB** |
+| 96k | 6,144 MiB | 3,264 MiB |
+| 128k | 8,192 MiB | 4,352 MiB |
 
-`q8_0` stores the cache with 8 bits per number, not 16. It saves memory, and it may cost a little quality. 5a2
-measures this.
+`q8_0` stores the cache with about 8.5 bits per number, not 16 (8 bits, plus a small scale for each group of 32
+numbers). It saves memory, and it may cost a little quality. 5a2 measures this.
 
-Your guess for the setup in Step 4 (32k, f16): at most 16.4 GiB of weights + 2 GiB of cache + a little. About
-18.5 GiB, or a bit less.
+Your guess for the setup in Step 4 (64k, q8_0): at most 16.4 GiB of weights + 2.1 GiB of cache + a little. About
+19 GiB, or a bit less.
 
 ## Step 4: the first start
 
 **Why.** Now you check the paper math against the real server.
 
-This is a **starting setup**, not a choice: 32k context, one slot, f16 cache. 5a2 decides the real values.
+This is a **starting setup**: 64k context, one slot, q8_0 cache. It fits on this GPU with the desktop open. 5a2
+measures it against the other options.
 
 Open a terminal on the PC (an SSH window is fine) and start the server. `-lv 4` prints more log lines, and `tee`
 saves them in a file too:
 
 ```sh
-$LLM_HOME/engines/llama.cpp-b12973/build/bin/llama-server \
+$LLM_HOME/engines/llama.cpp-b13719/build/bin/llama-server \
   -m $LLM_HOME/models/unsloth/Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-Q4_K_XL.gguf --alias qwen3.8-27b-local \
-  --host 127.0.0.1 --port 8080 -ngl 99 -fa on -c 32768 -np 1 -lv 4 2>&1 | tee /tmp/llm.log
+  --host 127.0.0.1 --port 8080 -ngl 99 -fa on -c 65536 -np 1 -ctk q8_0 -ctv q8_0 -lv 4 2>&1 | tee /tmp/llm.log
 ```
 
 Here, each flag:
@@ -367,7 +371,8 @@ Here, each flag:
 2. **`--host 127.0.0.1 --port 8080`**: only this PC can call it, on port 8080.
 3. **`-ngl 99`**: put all layers on the GPU (99 is "more than the model has").
 4. **`-fa on`**: flash attention on.
-5. **`-c 32768`**: the context. **`-np 1`**: one slot.
+5. **`-c 65536`**: the context, 64k. **`-np 1`**: one slot.
+6. **`-ctk q8_0 -ctv q8_0`**: store the K half and the V half of the cache as q8_0.
 
 The server is ready after a few seconds, when it prints `listening on http://127.0.0.1:8080`. Leave it running.
 
@@ -379,26 +384,29 @@ nvidia-smi --query-gpu=memory.used --format=csv,noheader
 ```
 
 ```text
-0.01.128.966 I load_tensors:   CPU_Mapped model buffer size =   682.03 MiB
-0.01.128.967 I load_tensors:        CUDA0 model buffer size = 15814.06 MiB
-0.02.399.833 I llama_kv_cache: size = 2048.00 MiB ( 32768 cells,  16 layers,  1/1 seqs), K (f16): 1024.00 MiB, V (f16): 1024.00 MiB
-0.02.400.109 I llama_memory_recurrent:      CUDA0 RS buffer size =   149.62 MiB
-0.02.442.011 I sched_reserve:      CUDA0 compute buffer size =   174.02 MiB
-0.02.541.989 I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 32768, kv_unified = 'false'
-20470 MiB
+0.01.176.719 I load_tensors:   CPU_Mapped model buffer size =   682.03 MiB
+0.01.176.719 I load_tensors:        CUDA0 model buffer size = 15814.06 MiB
+0.02.447.499 I llama_kv_cache: size = 2176.00 MiB ( 65536 cells,  16 layers,  1/1 seqs), K (q8_0): 1088.00 MiB, V (q8_0): 1088.00 MiB
+0.02.448.402 I llama_memory_recurrent:      CUDA0 RS buffer size =   149.62 MiB
+0.02.517.912 I sched_reserve:      CUDA0 compute buffer size =   410.06 MiB
+0.02.623.443 I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 65536, kv_unified = 'false'
+18898 MiB
 ```
+
+We measured this with no desktop open. With your desktop, the last line is about 2 to 3 GiB higher.
 
 Here, compare with your paper budget:
 
 | Part | Paper | Log |
 |---|---|---|
 | Weights on the GPU (`CUDA0 model buffer`) | at most 16.4 GiB | 15,814 MiB (the 682 MiB token table stays in normal memory) |
-| KV cache, 32k, f16 | 2,048 MiB, 16 layers | 2,048.00 MiB, "16 layers" |
+| KV cache, 64k, q8_0 | 2,176 MiB, 16 layers | 2,176.00 MiB, "16 layers" |
 | Fixed state (`RS buffer`) | about 150 MiB | 149.62 MiB |
-| Work buffer | a few hundred MiB | 174 MiB |
-| Total, with CUDA's memory | about 18.5 GiB | 18,498 MiB (18.1 GiB) for the server, 20,470 MiB with the desktop |
+| Work buffer | a few hundred MiB | 410 MiB |
+| Total, with CUDA's memory | about 19 GiB | 18,862 MiB (18.4 GiB) for the server |
 
-The KV line matches to the MiB. The math from `config.json` was right. About 3.6 GiB of the GPU is still free.
+The KV line matches to the MiB. The math from `config.json` was right. With a 2.1 GiB
+desktop, about 3 GiB of the GPU is still free.
 
 ## Step 5: talk to it like an API
 
@@ -429,16 +437,16 @@ print('timings:', {k: round(v,1) for k,v in r['timings'].items() if k in ('promp
 
 ```text
 reasoning chars: 123
-content: A non-compete clause is a contract provision that restricts a person, usually an employee or business seller, from working for or starting a competing business for a specified time and area.
-usage: {'completion_tokens': 70, 'prompt_tokens': 64, 'total_tokens': 134, 'prompt_tokens_details': {'cached_tokens': 0}}
-timings: {'prompt_n': 64, 'prompt_per_second': 223.0, 'predicted_n': 70, 'predicted_per_second': 43.0}
+content: A non-compete clause is a contract provision that restricts a person, usually an employee or business seller, from working for or starting a competing business for a specified time and geographic area.
+usage: {'completion_tokens': 71, 'prompt_tokens': 64, 'total_tokens': 135, 'prompt_tokens_details': {'cached_tokens': 0}}
+timings: {'prompt_n': 64, 'prompt_per_second': 245.2, 'predicted_n': 71, 'predicted_per_second': 44.2}
 ```
 
 Here, read it like this:
 
 1. **`reasoning_content`** holds the thinking. The server splits it from the answer, so `content` is clean.
-2. **43 tok/s** output: the same as your `llama-bench` result (43.21).
-3. **223 tok/s** prompt: low here, because 64 tokens is too few to keep the GPU busy. Long prompts read at about
+2. **44 tok/s** output: this is the writing speed.
+3. **245 tok/s** prompt: low here, because 64 tokens is too few to keep the GPU busy. Long prompts read at about
    1,400 tok/s.
 
 ### llama-server, next to an Express server
@@ -511,10 +519,10 @@ time curl -s localhost:8080/v1/chat/completions -H 'Content-Type: application/js
 ```
 
 ```text
-real	2m24.736s
+real	3m15.291s
 ```
 
-The whole GPU went up to 20,482 MiB at most. The cache was already reserved at start, so it hardly moved.
+The whole GPU went up to 18,914 MiB at most, from 18,898. The cache was already reserved at start, so it hardly moved.
 
 Now check the answer with Pydantic, as our client does:
 
@@ -540,9 +548,9 @@ EOF
 
 ```text
 finish: stop
-thinking chars: 22448
-tokens: prompt 2409 | output 6019
-speed: prompt 1386 tok/s | output 42.1 tok/s
+thinking chars: 30381
+tokens: prompt 2409 | output 8152
+speed: prompt 1395 tok/s | output 42.1 tok/s
 fits the schema. found: ['parties', 'agreement_date']
 ```
 
@@ -557,7 +565,7 @@ One contract proves nothing about quality. That is 5c's job, on 52 contracts.
 
 ## Step 7: `make llm`
 
-**Why.** One short command, with the pinned build and the paths in one place.
+**Why.** One short command, with the pinned engine and the paths in one place.
 
 Stop the server from Step 4 with Ctrl+C. Then write the target yourself. Put the variables near the top of the
 `Makefile`, add `llm` to the `.PHONY` line, and add the target next to `phoenix`. Use the Step 4 flags.
@@ -566,15 +574,16 @@ Stop the server from Step 4 with Ctrl+C. Then write the target yourself. Put the
 
 ```make
 LLM_HOME ?= $(HOME)/llm
-LLAMA_BUILD := 12973
-LLAMA_SERVER ?= $(LLM_HOME)/engines/llama.cpp-b$(LLAMA_BUILD)/build/bin/llama-server
+LLAMA_TAG := b13719
+LLAMA_COMMIT := 525dba5
+LLAMA_SERVER ?= $(LLM_HOME)/engines/llama.cpp-$(LLAMA_TAG)/build/bin/llama-server
 LLM_MODEL ?= $(LLM_HOME)/models/unsloth/Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-Q4_K_XL.gguf
 
-llm:  ## serve the local model on http://localhost:8080 (needs llama.cpp build 12973 and the model file)
-	@$(LLAMA_SERVER) --version 2>&1 | grep -q "build $(LLAMA_BUILD)" || \
-	  { echo "expected llama.cpp build $(LLAMA_BUILD) at $(LLAMA_SERVER)"; exit 1; }
+llm:  ## serve the local model on http://localhost:8080 (needs llama.cpp b13719 and the model file)
+	@$(LLAMA_SERVER) --version 2>&1 | grep -q "commit $(LLAMA_COMMIT)" || \
+	  { echo "expected llama.cpp $(LLAMA_TAG) (commit $(LLAMA_COMMIT)) at $(LLAMA_SERVER)"; exit 1; }
 	$(LLAMA_SERVER) -m $(LLM_MODEL) --alias qwen3.8-27b-local --host 127.0.0.1 --port 8080 \
-	  -ngl 99 -fa on -c 32768 -np 1
+	  -ngl 99 -fa on -c 65536 -np 1 -ctk q8_0 -ctv q8_0
 ```
 
 Here, we:
@@ -582,9 +591,10 @@ Here, we:
 1. Use `?=`: the value is a default. Make reads environment variables too, so `LLM_HOME` from `~/.bashrc` wins,
    and `$(HOME)/llm` is only the backup. `make llm LLM_MODEL=$LLM_HOME/models/<org>/<repo>/other.gguf` changes the
    model for one run. In JS terms, it is `process.env.LLM_MODEL ?? '...'`.
-2. Build every path from `LLM_HOME`. The engine folder name uses `LLAMA_BUILD`, so the pin lives in one line.
-3. Check the build number first. `grep -q` finds the text without printing it. If the build is wrong, `make` stops
-   with a clear message.
+2. Build every path from `LLM_HOME`. The engine folder name uses `LLAMA_TAG`, and `LLAMA_COMMIT` is the same release as
+   a commit. Change both lines together.
+3. Check the commit first. `grep -q` finds the text without printing it. If the engine is wrong, `make` stops with a
+   clear message.
 4. Leave out `-lv 4`: the normal log is enough every day.
 </details>
 
@@ -609,7 +619,7 @@ make llm LLAMA_SERVER=/bin/echo
 ```
 
 ```text
-expected llama.cpp build 12973 at /bin/echo
+expected llama.cpp b13719 (commit 525dba5) at /bin/echo
 make: *** [Makefile:6: llm] Error 1
 ```
 
@@ -623,10 +633,10 @@ command, or a `LocalForward 8080 localhost:8080` line to `~/.ssh/config`.
 <details><summary>What you see</summary>
 
 ```text
-0.02.543.643 I srv    load_model: initializing, n_slots = 4, n_ctx_slot = 32768, kv_unified = 'true'
+0.02.599.581 I srv    load_model: initializing, n_slots = 4, n_ctx_slot = 65536, kv_unified = 'true'
 ```
 
-`n_slots = 4` and `kv_unified = 'true'`: 4 slots share one 32k cache. One call alone still gets the full 32k. But
+`n_slots = 4` and `kv_unified = 'true'`: 4 slots share one 64k cache. One call alone still gets the full 64k. But
 4 calls at once must share it, and a long contract can run out of room in the middle. 5a2 decides the slots on
 purpose.
 </details>
@@ -645,7 +655,7 @@ The prompt is only 2,409 tokens, so it fits. Guess: what comes back?
 <details><summary>What you see</summary>
 
 ```text
-finish: length | content chars: 0 | reasoning chars: 6530 | usage: 1687
+finish: length | content chars: 0 | reasoning chars: 6636 | usage: 1687
 ```
 
 The call ends after 41 s, with `finish: length`. Only 1,687 tokens were left after the prompt. The model spent all
@@ -677,9 +687,9 @@ Explain to Claude in a few sentences:
 - Why the engine and the model file live outside the project, and how the project pins them.
 - What `UD-Q4_K_XL` means, and why your file is 5.17 bits per weight and not 4.
 - The KV cache math: where 64 KiB per token comes from, and why only 16 layers count.
-- The Step 6 numbers: why the prompt took 1.7 s and the answer 143 s.
+- The Step 6 numbers: why the prompt took 1.7 s and the answer 194 s.
 - Why llama.cpp, and not Ollama, vLLM or SGLang, for this project.
-- Your `make llm` target: what `?=` does, and what the build check protects.
+- Your `make llm` target: what `?=` does, and what the commit check protects.
 
 Then:
 
@@ -695,7 +705,7 @@ The local model runs on your GPU, it speaks the same API as OpenRouter, and it g
 know what fits in 24 GiB, and why. Go back through the objectives and check each one without notes. Then answer:
 
 1. A friend has a 16 GiB GPU. Which file from Step 2 could they run with a 32k context?
-2. The model wrote 6,019 tokens for 2 fields. Where did most of the 2 minutes go, and what would make it faster?
+2. The model wrote 8,152 tokens for 2 fields. Where did most of the 3 minutes go, and what would make it faster?
 
 Looking for more challenges? Try these (optional):
 
