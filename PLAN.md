@@ -322,7 +322,7 @@ day. Parts were merged to fit; the router and the free-text planner are cut (REA
 | 3 | 4c2 | PDF pane + highlights | UI split into `lib/`, `hooks/`, `features/`; react-pdf pane, quote boxes, evidence boxes in amber, click to scroll and pulse | done |
 | 3 | 4c3 | review + e2e + demo | review card (Modify / Accept, undo), Passed, Copy JSON, fixtures from stored answers, one Playwright e2e, demo script | done |
 | 4 (ext.) | 5a | local engine + model | take stock (GPU, build, sha256), quant names, KV memory math, first start, curl, one json_schema call, `make llm` with an engine check, why not Ollama/vLLM/SGLang | todo |
-| 4 (ext.) | 5a2 | measure + decide | `evals/llm_probe.py`; thinking level, context size (64k standard), KV cache type, MTP, slots, model file (Qwen3.8, or Qwen4-35B-A3B as a second candidate), from real calls on a short and the longest dev contract; dev run time estimate | todo |
+| 4 (ext.) | 5a2 | measure + decide | `evals/llm_probe.py`; thinking level, context size, KV cache type, MTP, slots, model file (Qwen3.8, or Qwen4-35B-A3B as a second candidate), from real calls on a short and the longest dev contract; dev run time estimate | todo |
 | 4 (ext.) | 5b | client switch | local base URL + key from settings, no provider block, local cost rule, runner estimate, pilot, fake-server test | todo |
 | 4 (ext.) | 5c | local run + E5 | comparison rule first, dev run, compare with OpenRouter Qwen3.8 and DeepSeek, bootstrap, chart, E5, README rows | todo |
 
@@ -659,7 +659,7 @@ the local model.
 > **5a2 Measure + decide (user decisions):** "Needs 5a. Measure on Kubient (short) and the longest dev contract
 > (about 48k prompt tokens): peak GPU memory, prompt and output speed, output tokens, `finish_reason`, the answer
 > checked with Pydantic and the gold labels. User decisions with evidence tables: thinking on or off (E1.1 had it on),
-> context size (prompt plus all output; 64k is the standard), KV cache f16 or q8_0, MTP on or off, slots 1 or 2, and the
+> context size (prompt plus all output), KV cache f16 or q8_0, MTP on or off, slots 1 or 2, and the
 > quant file. The estimated dev
 > run time for the chosen setup. Update `make llm`. The choices go in `EXPERIMENTS.md` as setup notes for E5."
 
@@ -672,11 +672,11 @@ the local model.
 > says nothing about 4-bit.
 >
 > Changed on 2027-01-01 (user's request): one engine, llama.cpp `b13719` (commit `525dba5`), for every local model, and 64k
-> context as the standard, as in the user's own model notes. All 5a and 5a2 numbers were measured again on it, and MTP was
+> context as the start in 5a, as in the user's own model notes. All 5a and 5a2 numbers were measured again on it, and MTP was
 > added as a decision. Found: at 64k, Qwen3.8 with full thinking has no room to answer Upjohn (48k prompt). It works with
 > `--reasoning-budget 14000`, or at 96k or 128k. The limit also cuts 7 to 11 of the 34 full-thinking contracts of E1.1, so 5c
-> must name it. Qwen4 fits in 64k at every level. Both models also work at 128k, but Qwen3.8 with MTP does not fit next to
-> the desktop there.
+> must name it. Qwen4 fits in 64k at every level. Both models also work at 128k. The user works over SSH with no desktop
+> open, so the whole card is free: the 5a2 reference is 96k, q8_0, MTP, one slot and no thinking limit (20,872 MiB).
 
 > **5b Client switch (user decisions):** "Needs 5a2, which chose the server setup (`make llm`). Point `call_llm` at the local server through settings, not a copy
 > of the client: base URL and key from `.env`, no OpenRouter `provider` block when local, a model name that shows the

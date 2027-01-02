@@ -403,7 +403,8 @@ uv run python -m docintel.evals.llm_probe kubient --think off --setup q38-64k-q8
 setup q38-64k-q8 | contract kubient | think off | finish stop | prompt_tok 2373 | out_tok 476 | prompt_tps 1357 | out_tps 42.9 | ok True | tp 2 | fp 1 | fn 0 | seconds 13 | peak_mib 18912
 ```
 
-13 seconds, against 196 with full thinking. We ran this with no desktop open, so your `peak_mib` is 2,300 to 3,000 higher.
+13 seconds, against 196 with full thinking. We ran this over SSH, with no desktop open. With a desktop, `peak_mib` is 2,300 to
+3,000 higher.
 
 ## Step 4: decision 1, how much thinking?
 
@@ -455,7 +456,7 @@ does when a request says nothing about thinking, and E1.1 said nothing. The run 
 
 ## Step 5: decision 2, how much context?
 
-**Why.** The context must hold the prompt, all the thinking and the answer. 64k is our standard. Here you learn when it is
+**Why.** The context must hold the prompt, all the thinking and the answer. 5a started with 64k. Here you learn when it is
 enough, and what to do when it is not.
 
 First, which sizes fit on the GPU? The server reserves everything at the start, so you only start it and look. For example,
@@ -472,19 +473,18 @@ After each start, read the server's own memory in terminal 2. This line does not
 nvidia-smi --query-compute-apps=process_name,used_memory --format=csv,noheader | grep llama-server
 ```
 
-The card says 24,576 MiB, but programs can use only 24,112. Your desktop takes 2,300 to 3,000 MiB of that. So with the
-desktop open, a server can use about 21,100 to 21,800 MiB. We measured the server alone, with no desktop. The last column is
-paper math. MTP is decision 4:
+The card says 24,576 MiB, but programs can use only 24,112. You use this PC over SSH, with no desktop open, so the server can
+have almost all of it. (An open desktop would take 2,300 to 3,000 MiB.) MTP is decision 4:
 
-| Context | Cache | KV cache | Server memory | Server memory with MTP | Fits with the desktop? |
+| Context | Cache | KV cache | Server memory | Server memory with MTP | Fits over SSH? |
 |---|---|---|---|---|---|
 | 32k | f16 | 2,048 MiB | 18,452 MiB | | yes, but Upjohn's prompt alone is 48k |
-| **64k** | **q8_0** | 2,176 MiB | **18,862 MiB** | **19,496 MiB** | yes, both |
-| 64k | f16 | 4,096 MiB | 20,532 MiB | 21,162 MiB | yes; with MTP it is tight |
-| 80k | f16 | 5,120 MiB | 21,572 MiB | | only with few windows open |
-| 96k | f16 | 6,144 MiB | 22,612 MiB | | no |
-| 96k | q8_0 | 3,264 MiB | 20,110 MiB | 20,872 MiB | yes, both; with MTP it is tight |
-| 128k | q8_0 | 4,352 MiB | 21,358 MiB | 22,248 MiB | only with few windows open; **no** with MTP |
+| 64k | q8_0 | 2,176 MiB | 18,862 MiB | 19,496 MiB | yes, both |
+| 64k | f16 | 4,096 MiB | 20,532 MiB | 21,162 MiB | yes, both |
+| 80k | f16 | 5,120 MiB | 21,572 MiB | | yes |
+| 96k | f16 | 6,144 MiB | 22,612 MiB | not measured | yes; with MTP about 0.8 GiB is left, on paper |
+| **96k** | **q8_0** | 3,264 MiB | **20,110 MiB** | **20,872 MiB** | **yes, both; 3.2 GiB is left with MTP** |
+| 128k | q8_0 | 4,352 MiB | 21,358 MiB | 22,248 MiB | yes, both; 1.8 GiB is left with MTP |
 | 128k | f16 | 8,192 MiB | does not start | | no (Break 2) |
 
 Does 128k really work, or does it only start? We joined Upjohn and four more dev contracts into one prompt of 112,295 tokens,
@@ -534,18 +534,21 @@ Each fix has a price:
 
 - **Fix A also changes other contracts.** In E1.1, between 7 and 11 of the 34 contracts with full thinking thought for more than
   14,000 tokens. The limit would cut them too, so they no longer run with "the same thinking as E1.1".
-- **Fix B needs more memory.** With MTP and the desktop, only about 0.2 to 0.9 GiB is free. Close some windows first.
+- **Fix B needs 1.3 GiB more memory** (20,872 against 19,496 MiB, with MTP). Over SSH, that memory is free anyway.
 
 **Decide, and write it down.** How much room is left after Upjohn's prompt in your choice?
 
 <details><summary>Reference decision</summary>
 
-64k, our standard for every local model. It fits with the desktop open, and with MTP. With `off` or `low`, it needs nothing
-else. With `xhigh`, add `--reasoning-budget 14000`, and write the limit in the E5 notes, because it touches more than one
-contract.
+96k, with no thinking limit. After Upjohn's 48,259 tokens, 50,045 are left. That is about double the longest output in E1.1
+(24,455), and more than double the longest one we saw here (21,544). No contract is cut, so the thinking stays the same as in
+E1.1. Over SSH, it leaves 3.2 GiB free, even with MTP.
 
-If you want E5 to be as close to E1.1 as possible, take 96k without a limit for that one run, and close your windows first.
-128k works too, but no dev contract needs it.
+Why not 128k? It fits too, but no dev contract needs it. Use it when you have a longer document.
+
+Why not 64k? It is enough for `off` and `low`. With `xhigh` it needs the limit, and the limit changes other contracts.
+
+If you open the desktop one day, 96k with MTP is tight (about 0.2 to 0.9 GiB free). Close some windows, or go back to 64k.
 </details>
 
 ## Step 6: decision 3, f16 or q8_0 cache?
@@ -584,8 +587,10 @@ Here, read it like this:
 
 <details><summary>Reference decision</summary>
 
-q8_0. It makes room for MTP next to the desktop, and MTP gives back much more speed than q8_0 costs. Most dev contracts are
-short, so they hardly lose any.
+q8_0. At 96k with MTP, it leaves 3.2 GiB free. f16 would leave only about 0.8 GiB, and that is paper math. The price is about
+13% speed on the longest contracts, and most dev contracts are short, so they hardly lose any.
+
+f16 is a fair choice too, if you want no rounding at all in E5. Then start it once with MTP, to check that it fits.
 </details>
 
 ## Step 7: decision 4, MTP on or off?
@@ -662,7 +667,7 @@ wait
 | Total output speed | 43 tok/s | 80 tok/s | 108 tok/s | 193 tok/s |
 | Time for one call | 26 s | 29 s | 11 s | 14 to 15 s |
 | Server memory, 64k per slot | 18,862 MiB | 21,444 MiB | 19,496 MiB | 22,348 MiB |
-| Fits with the desktop? | yes | only with few windows open | yes | **no** |
+| Fits over SSH? | yes | yes | yes | yes, with 1.7 GiB left |
 
 <details><summary>Why not half?</summary>
 
@@ -671,24 +676,29 @@ reads the weights once and makes one token for each call. This is called **batch
 fast with many users.
 </details>
 
-Two slots give about 1.8 times the total speed. But look at the memory: with the desktop open, you can have MTP or two slots,
-not both. MTP alone (108 tok/s) is faster than two slots without it (80 tok/s).
+Two slots give about 1.8 times the total speed, and over SSH they fit together with MTP. But each slot has only 64k. Two slots
+of 96k with MTP need at least 2,176 MiB more for the cache. That is about 24,500 MiB, so they do not fit. You must choose
+between more speed and more room.
 
 **Decide, and write it down.** Your choice must fit with decisions 2 and 4.
 
 <details><summary>Reference decision</summary>
 
-One slot, with MTP. It is the fastest setup that fits with the desktop open. With no desktop, two slots with MTP also fit.
+One slot of 96k, with MTP. With `xhigh`, Upjohn does not fit in a 64k slot without a limit. A cut-off answer counts as 12 empty
+fields, and that would look like damage from 4-bit.
+
+With `low`, choose two slots of 64k with MTP. The largest total there was 52,278, so it fits, and the run is the fastest.
 </details>
 
 ## Step 9: decision 6, which model file?
 
 **Why.** You have a second local model that you like. Here you measure it on the same calls.
 
-First, the other files of Qwen3.8. You do not need to download them to reject them. With 64k, q8_0 and MTP, the server uses
-19,496 MiB, and 15,814 of them are weights. So everything else is about 3.6 GiB:
+First, the other files of Qwen3.8. You do not need to download them to reject them. With 96k, q8_0 and MTP, the server uses
+20,872 MiB, and 15,814 of them are weights. So everything else is about 4.9 GiB:
 
-- `UD-Q5_K_M` (18.5 GiB) would need about 21.4 GiB, plus the desktop. On paper, that does not fit.
+- `UD-Q5_K_M` (18.5 GiB) would need about 22.8 GiB. Over SSH it just fits on paper, with about 0.7 GiB left. But it is a new
+  20 GB download, and E5 asks what **4-bit** changes.
 - `UD-IQ4_XS` and the other smaller files fit, but they have fewer bits. You have no memory problem to solve, so there is
   no reason to lose quality.
 
@@ -737,7 +747,7 @@ Here, read it like this:
 3. **It thinks much less at `xhigh`**: 3,396 tokens on Upjohn. So 64k is enough for it at every level, with no limit.
 4. **It found every field that Qwen3.8 found.** It also said "non-compete" on Kubient at every thinking level, and the
    lawyers did not. Again: two contracts are not a quality test. 5c is.
-5. **128k works for it too.** The server needs 21,198 MiB, so it fits with few windows open. The 112k prompt took 61 s.
+5. **128k works for it too.** The server needs 21,198 MiB, so 2.8 GiB is left over SSH. The 112k prompt took 61 s.
 
 Your options for 5c:
 
@@ -784,7 +794,7 @@ they are rough:
 | **Qwen3.8, `xhigh`, MTP** | 12,718 (E1.1) | **about 2.6 hours** |
 | Qwen3.8, `low`, no MTP * | 1,941 | about 50 minutes |
 | Qwen3.8, `low`, MTP * | 2,524 | about 30 minutes |
-| Qwen3.8, `low`, two slots, no MTP * | 1,941 | about 30 minutes |
+| Qwen3.8, `low`, two slots, MTP * | 2,524 | about 20 minutes |
 | Qwen3.8, `off`, MTP * | 764 | about 15 minutes |
 | Qwen4, `xhigh` * | 2,255 | about 18 minutes |
 | Qwen4, `low` * | 1,271 | about 11 minutes |
@@ -794,8 +804,8 @@ they are rough:
 Now update the `Makefile` with your choices:
 
 1. Add `llm` to the `.PHONY` line. It is missing now, so a file named `llm` would stop the target from running.
-2. Check `-c`, `-np`, `-ctk` and `-ctv`. They already have the 5a values: 64k, one slot, q8_0. Add the MTP flags if you
-   chose MTP.
+2. Change `-c` to your context. For 96k, it is `-c 98304`. Check `-np`, `-ctk` and `-ctv`: they have the 5a values, one slot
+   and q8_0. Add the MTP flags if you chose MTP.
 3. Add the thinking level: `--reasoning on --reasoning-effort <level>`, or `--reasoning off`. Write it even if it is the
    default, so the file shows what E5 used. Add `--reasoning-budget` if you chose a limit.
 4. If Qwen4 goes to 5c, add a second target. It uses the same engine, so the same check works.
@@ -809,8 +819,8 @@ LLAMA_COMMIT := 525dba5
 LLAMA_SERVER ?= $(LLM_HOME)/engines/llama.cpp-$(LLAMA_TAG)/build/bin/llama-server
 LLM_MODEL ?= $(LLM_HOME)/models/unsloth/Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-Q4_K_XL.gguf
 QWEN4_MODEL ?= $(LLM_HOME)/models/unsloth/Qwen4-35B-A3B-GGUF/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
-# chosen in 5a2, for both models: 64k context, one slot, q8_0 cache, full thinking
-LLM_FLAGS := --host 127.0.0.1 --port 8080 -ngl 99 -fa on -c 65536 -np 1 -ctk q8_0 -ctv q8_0 \
+# chosen in 5a2, for both models: 96k context, one slot, q8_0 cache, full thinking
+LLM_FLAGS := --host 127.0.0.1 --port 8080 -ngl 99 -fa on -c 98304 -np 1 -ctk q8_0 -ctv q8_0 \
   --reasoning on --reasoning-effort xhigh
 
 llm-check:
@@ -819,7 +829,7 @@ llm-check:
 
 llm: llm-check  ## serve Qwen3.8 on http://localhost:8080 (needs llama.cpp b13719 and the model file)
 	$(LLAMA_SERVER) -m $(LLM_MODEL) --alias qwen3.8-27b-local $(LLM_FLAGS) \
-	  --spec-type draft-mtp --spec-draft-n-max 3 --reasoning-budget 14000
+	  --spec-type draft-mtp --spec-draft-n-max 3
 
 llm-qwen4: llm-check  ## serve Qwen4 on http://localhost:8080 (stop `make llm` first)
 	$(LLAMA_SERVER) -m $(QWEN4_MODEL) --alias qwen4-35b-local $(LLM_FLAGS) \
@@ -831,7 +841,7 @@ Here, we:
 1. Keep the shared flags in `LLM_FLAGS`. Both models then run with the same engine and the same setup.
 2. Put the engine check in its own target, `llm-check`. A name after the colon means "run this first", like `prestart` in
    `package.json`. Add `llm-check` and `llm-qwen4` to `.PHONY` too.
-3. Give each model only what it needs: MTP and the thinking limit for Qwen3.8, and the three disk flags for Qwen4.
+3. Give each model only what it needs: MTP for Qwen3.8, and the three disk flags for Qwen4.
 4. Use the same port for both, so only one can run at a time. The GPU has no room for two.
 </details>
 
@@ -1105,7 +1115,7 @@ fill in the `<...>` parts with your choices:
 ```markdown
 ## E5 setup notes: the local server
 - **Date:**
-- **Machine:** RTX 3090 (24 GB), one user, desktop running (2.3 to 3 GiB)
+- **Machine:** RTX 3090 (24 GB), one user, over SSH with no desktop open
 - **Engine:** llama.cpp b13719 (commit 525dba5), the same for every local model
 - **Model:** <Qwen3.8-27B UD-Q4_K_XL> <and / or Qwen4-35B-A3B UD-IQ4_XS>
 - **Thinking:** <off / low / xhigh> <limit, if any>, because <...>
@@ -1118,8 +1128,8 @@ fill in the `<...>` parts with your choices:
 
 ## Gotchas
 
-- **Peak memory counts the desktop too.** It moved by up to 0.9 GiB during our calls. When we measured the server alone, its
-  memory stayed the same: it was the desktop. Use `--query-compute-apps` for the server alone.
+- **Peak memory counts every program on the GPU.** Over SSH, that is only the server. With a desktop open, the number is higher
+  and it moves. Use `--query-compute-apps` for the server alone.
 - **A probe with the same names replaces the old file.** The file name is setup, contract and thinking level.
 - **`llm_timeout_s` is 120 seconds.** With `xhigh`, Upjohn takes about 5 minutes on Qwen3.8 with MTP, and 10 to 12
   without it. 5b must change it.

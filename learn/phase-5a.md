@@ -191,7 +191,8 @@ name, memory.total [MiB], memory.used [MiB], memory.free [MiB]
 NVIDIA GeForce RTX 3090, 24576 MiB, 2130 MiB, 21982 MiB
 ```
 
-The desktop (the screen and its open windows) already uses about 2.1 GiB. That memory is not for the model. Your
+Here, a desktop was open (the screen and its windows), and it used about 2.1 GiB. That memory is not for the model. Over SSH
+with no desktop, `memory.used` is only about 30 MiB, so the model can have almost the whole card. Your
 number changes with what is open: with few windows, it was only 638 MiB.
 
 Check the engine:
@@ -297,7 +298,7 @@ the GPU, and about 0.7 GiB of each file stays in normal memory.
 
 - Every 4-bit file fits, with room to spare.
 - `UD-Q5_K_M` (18.5 GiB) just fits on paper: it needs about 17.8 GiB on the GPU. Only about 0.6 GiB is left, so a few
-  more open windows can break it.
+  more open windows can break it. Over SSH with no desktop, about 2.7 GiB is left.
 - `UD-Q6_K` (20.5 GiB) and `Q8_0` do not fit.
 
 This is paper math only. 5a2 measures the real numbers for your file.
@@ -382,7 +383,7 @@ Your guess for the setup in Step 4 (64k, q8_0): at most 16.4 GiB of weights + 2.
 
 **Why.** Now you check the paper math against the real server.
 
-This is a **starting setup**: 64k context, one slot, q8_0 cache. It fits on this GPU with the desktop open. 5a2
+This is a **starting setup**: 64k context, one slot, q8_0 cache. It fits on this GPU, even with a desktop open. 5a2
 measures it against the other options.
 
 Open a terminal on the PC (an SSH window is fine) and start the server. `-lv 4` prints more log lines, and `tee`

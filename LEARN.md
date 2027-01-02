@@ -309,7 +309,17 @@ We are building a doc intel pipeline. It looks at the pdf docs and returns the d
 ## 4. Measure and decide
 - The server reservs its memory when it starts. We findout at once if this works becuase it can fail with larger context prompts and also most of the assigned memory can be used by thinking itself. We wait for minutes and then we don't see answers. So when setting up memory to the server we need to use the longest contracts instead of the shortest. **Size the context for the longest contract and all the thinking**.
 - We have to measure above because the run takes hours and if something breaks all the work is wasted and its expensive.
-- 
+- For each all we need to decide what thinking level, how much context, what cache type, MTP(speculative decoding), how many slots and what model to choose.
+- For thinking there are three modes for Qwen off, low, xHigh. We saw that the model was wrong when thinking was off. But with low and xHigh the responses were correct.
+- But if we change the thinking level that will impact the context length. xHigh would need more context as the model would generate tokens while thinking and that would increase the KV cache which impacts the memory on the GPU availble. So if thinking uses the rest of the context we provide apart from the prompt itself then there would not be enough room for answer. So we need to measure thinking efforts so that we can save memory.
+- Because during xHigh thinking we've seen that the memory is taken by KV cache from the context. We can reduce this by chaning the type of KV cache. By default the type is f16 which is 16bits for K and V values which take more context so what we can do is change the type to q8_0 so that they take 8bits and save more context for answer.
+- Now that we have all the thinking, context length and cache type setup. The next issue is the speed as thinking would produce lot of tokens and that would cause the response of the answer to be slow. The reason the respose is slow because for each token the model has to load weights and then predict next token which would result in 42tps. We can enable MTP where insted on one token per load of weight, multiple tokens are pridicted with a small model and the actual weights just remove what is not needed and continue as a result per load 3-4 tokens would be generated and the speed increases to 90-120tps. This results in faster response but sometimes the quality degrades.
+- So we need to measure above 4 things(thinking, context, KV type and MTP) and decide what settings works best for our use case and data.
+
+### Decisions
+- Thinking: `xHigh` at home as it can run over night. `low` at work as the response should be fast.
+- Context: `96k` of context is enough as the longest contract is 48,259 tokens and we have about 50k tokens left which is enough for 24k thinking tokens and 1k output tokens. `64k` would be too less for a long contract and `128k` would be too much for our contracts.
+
 
 
 ## Notes to remember
