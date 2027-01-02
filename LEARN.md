@@ -319,7 +319,10 @@ We are building a doc intel pipeline. It looks at the pdf docs and returns the d
 ### Decisions
 - Thinking: `xHigh` at home as it can run over night. `low` at work as the response should be fast.
 - Context: `96k` of context is enough as the longest contract is 48,259 tokens and we have about 50k tokens left which is enough for 24k thinking tokens and 1k output tokens. `64k` would be too less for a long contract and `128k` would be too much for our contracts.
-
+- KV cache type: q8_0
+- Multi Token prediction: On as the guess is same on or off and it increses the speed.
+- Slots: one slot with 96K and MTP allows all contracts. 2 slots would not leave enough memory at 96k context and MTP.
+- Model: keep both models
 
 
 ## Notes to remember

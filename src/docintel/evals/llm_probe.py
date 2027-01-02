@@ -49,6 +49,7 @@ def ask(text: str, think: str) -> dict:
     )
     return resp.model_dump()
 
+
 def summary(con: duckdb.DuckDBPyConnection, doc_id: str, resp: dict) -> dict:
     """The numbers of one answer. A cut-off or broken answer gives ok=False, never a crash."""
     choice, timings = resp["choices"][0], resp["timings"]
@@ -70,6 +71,7 @@ def summary(con: duckdb.DuckDBPyConnection, doc_id: str, resp: dict) -> dict:
     marks = score_doc(con, doc_id, answer)
     return row | {"ok": True} | {k: sum(m[k] for m in marks) for k in ("tp", "fp", "fn")}
 
+
 def with_peak(call):
     """Run `call()`, and watch the GPU memory while it runs. Returns (result, seconds, peak MiB)."""
     cmd = "nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -lms 500"
@@ -82,6 +84,7 @@ def with_peak(call):
         watcher.terminate()
         out, _ = watcher.communicate()
     return result, seconds, max(int(line) for line in out.split())
+
 
 def print_table() -> None:
     """Every saved probe, one line each."""

@@ -57,9 +57,19 @@ LLAMA_TAG := b13719
 LLAMA_COMMIT := 525dba5
 LLAMA_SERVER ?= $(LLM_HOME)/engines/llama.cpp-$(LLAMA_TAG)/build/bin/llama-server
 LLM_MODEL ?= $(LLM_HOME)/models/unsloth/Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-Q4_K_XL.gguf
+QWEN4_MODEL ?= $(LLM_HOME)/models/unsloth/Qwen4-35B-A3B-GGUF/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
+# chosen in 5a2, for both models: 96k context, one slot, q8_0 cache, full thinking
+LLM_FLAGS := --host 127.0.0.1 --port 8080 -ngl 99 -fa on -c 98304 -np 1 -ctk q8_0 -ctv q8_0 \
+  --reasoning on --reasoning-effort xhigh
 
-llm:  ## serve the local model on http://localhost:8080 (needs llama.cpp b13719 and the model file)
+llm-check:
 	@$(LLAMA_SERVER) --version 2>&1 | grep -q "commit $(LLAMA_COMMIT)" || \
 	  { echo "expected llama.cpp $(LLAMA_TAG) (commit $(LLAMA_COMMIT)) at $(LLAMA_SERVER)"; exit 1; }
-	$(LLAMA_SERVER) -m $(LLM_MODEL) --alias qwen3.8-27b-local --host 127.0.0.1 --port 8080 \
-	  -ngl 99 -fa on -c 65536 -np 1 -ctk q8_0 -ctv q8_0
+
+llm: llm-check  ## serve Qwen3.8 on http://localhost:8080 (needs llama.cpp b13719 and the model file)
+	$(LLAMA_SERVER) -m $(LLM_MODEL) --alias qwen3.8-27b-local $(LLM_FLAGS) \
+	  --spec-type draft-mtp --spec-draft-n-max 3
+
+llm-qwen4: llm-check  ## serve Qwen4 on http://localhost:8080 (stop `make llm` first)
+	$(LLAMA_SERVER) -m $(QWEN4_MODEL) --alias qwen4-35b-local $(LLM_FLAGS) \
+	  -lm mmap -lzm on -ot per_layer_token_embd=CPU
