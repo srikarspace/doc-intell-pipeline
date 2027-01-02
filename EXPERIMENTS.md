@@ -401,3 +401,41 @@ Rules: tune on **dev** only; **test** is for final numbers. Change one thing at 
 - **Next step:** Phase 4. Route by input: a PDF with a text layer goes to `pypdf` or `docling`, and a scan goes to
   Docling OCR first, then to vision when the OCR result looks bad (errors, review rate). Decide if Docling goes in the
   Docker image.
+
+## E5 setup notes: the local server
+- **Date:** 2027-01-01
+- **Machine:** RTX 3090 (24 GB), one user, over SSH with no desktop open. Programs can use 24,112 MiB.
+- **Engine:** llama.cpp b13719 (commit 525dba5), the same for both local models.
+- **Models:** Qwen3.8-27B `UD-Q4_K_XL` is the main run, because E1.1 ran the same model on OpenRouter. Qwen4-35B-A3B
+  `UD-IQ4_XS` is a second row. It is a different model, so its gap says nothing about 4-bit.
+- **Setup (`make llm`, `make llm-qwen4`):** 96k context, one slot, q8_0 cache, thinking `xhigh` with no limit. MTP is on for
+  Qwen3.8 only.
+- **Why:**
+  - Thinking `xhigh`: E1.1 said nothing about thinking, and `xhigh` is the model's default.
+  - Context 96k: at 64k, Upjohn (48,259 prompt tokens) was cut off (`finish: length`). At 96k it finished with 18,148
+    output tokens. A limit of 14,000 thinking tokens also works at 64k, but it would cut 7 to 11 other contracts.
+  - Cache q8_0: at 64k it saves 1.6 GiB against f16. It is about 13% slower on Upjohn, and 1 to 2% on Kubient.
+  - MTP: writing is 2.1 to 2.7 times faster, for about 0.6 GiB more.
+  - One slot: two slots of 96k with MTP do not fit (paper math).
+- **Measured** (one call per row, `xhigh`, one slot, q8_0):
+
+  | Model | Context | MTP | Contract | Output tokens | tok/s | Seconds | finish | Server MiB |
+  |---|---|---|---|---|---|---|---|---|
+  | Qwen3.8 | 64k | no | Kubient | 8,152 | 42.1 | 196 | stop | 18,862 |
+  | Qwen3.8 | 64k | no | Upjohn | 17,277 | 31.8 | 585 | **length** | 18,862 |
+  | Qwen3.8 | 64k | yes | Kubient | 6,564 | 89.2 | 76 | stop | 19,496 |
+  | Qwen3.8 | 64k | yes | Upjohn | 17,276 | 68.5 | 296 | **length** | 19,496 |
+  | **Qwen3.8** | **96k** | **yes** | **Upjohn** | **18,148** | **69.1** | **305** | **stop** | **20,872** |
+  | Qwen3.8 | 128k | yes | Upjohn | 18,319 | 69.8 | 305 | stop | 22,248 |
+  | Qwen4 | 64k | no | Kubient | 1,113 | 126.2 | 10 | stop | 20,162 |
+  | Qwen4 | 64k | no | Upjohn | 3,396 | 119.8 | 41 | stop | 20,162 |
+  | Qwen4 | 128k | no | Upjohn | 3,396 | 119.7 | 41 | stop | 21,198 |
+
+  Every probe is saved in `data/llm_probe/` (not in git, no `run_id`). This is speed and memory only, not quality.
+- **Expected dev run time:** Qwen3.8 about 2.6 hours. Qwen4 about 18 minutes (rough: from two probes).
+- **Known limits:**
+  - In E1.1's Qwen3.8 run, provider ModelRun served 18 of 52 contracts with very short thinking (462 to 991 hidden
+    tokens). So `xhigh` matches only the other 34. Report the two groups apart.
+  - The same call can write a different number of thinking tokens in another setup (Kubient: 8,152 without MTP, 6,564 with).
+  - Qwen4 was measured at 64k and 128k, not at the chosen 96k.
+- **Next step:** 5b. Raise `llm_timeout_s` (120 s): Upjohn takes about 305 s.
