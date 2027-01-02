@@ -21,6 +21,7 @@ Read these first.
 - **Token**: a piece of a word. Example: "contract" may be one token, "Kubient" may be three.
 - **Context**: the most tokens one call can hold: the prompt plus the answer, thinking included.
 - **KV cache**: memory where the model keeps what it has read so far in a call. It grows with the context.
+- **f16 and q8_0**: two ways to store the KV cache, with 16 or about 8 bits per number. Step 3 explains them.
 - **Slot**: one place for a call on the server. One slot means one call at a time.
 - **Prompt speed and output speed**: tokens per second (tok/s) for reading the prompt, and for writing the answer.
   Reading is fast. Writing is slow, because it makes one token at a time.
@@ -343,8 +344,36 @@ So, for a few context sizes:
 | 96k | 6,144 MiB | 3,264 MiB |
 | 128k | 8,192 MiB | 4,352 MiB |
 
-`q8_0` stores the cache with about 8.5 bits per number, not 16 (8 bits, plus a small scale for each group of 32
-numbers). It saves memory, and it may cost a little quality. 5a2 measures this.
+### What f16 and q8_0 mean
+
+For each token it reads, the model saves two lists of numbers in each of the 16 layers: **K** (key: how to find this
+token later) and **V** (value: what this token says). To write the next word, it looks back at all of them. Without the
+cache, it would have to work them out again for every new word.
+
+The question is how to store each number:
+
+- **f16**: a decimal number in 16 bits (2 bytes). This is the default.
+- **q8_0**: a whole number from -127 to 127 in 8 bits (1 byte). Each group of 32 numbers also shares one **scale**, to
+  turn the whole numbers back into decimals.
+
+A small example, with a group of 3 numbers:
+
+```text
+f16 numbers      0.500    -1.270    0.034
+scale            1.270 / 127 = 0.01            (the biggest number, divided by 127)
+q8_0 stores      50       -127      3          (each number / scale, rounded)
+read back        0.50     -1.27     0.03       (0.034 became 0.03: a small error)
+```
+
+It is like saving prices as whole cents: smaller and simpler, but anything below one cent is lost.
+
+So 32 numbers need 64 bytes in f16, and 34 bytes in q8_0 (32, plus 2 for the scale). That is 53%, and it is why 64k goes
+from 4,096 to 2,176 MiB.
+
+Do not mix this up with `Q4_K_XL` in the file name. That is how the **weights** are stored, and it is fixed when you
+download the file. The **cache** type is a choice you make each time you start the server, with `-ctk` (K) and `-ctv` (V).
+
+The small errors may cost a little quality, and turning the numbers back costs a little time. 5a2 (Step 6) measures both.
 
 Your guess for the setup in Step 4 (64k, q8_0): at most 16.4 GiB of weights + 2.1 GiB of cache + a little. About
 19 GiB, or a bit less.

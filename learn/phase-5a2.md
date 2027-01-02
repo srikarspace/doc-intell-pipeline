@@ -552,6 +552,9 @@ If you want E5 to be as close to E1.1 as possible, take 96k without a limit for 
 
 **Why.** q8_0 makes room for a long context. You should know its cost.
 
+A reminder from [5a, Step 3](./phase-5a.md#what-f16-and-q8_0-mean): f16 stores each cache number in 16 bits. q8_0 rounds it
+to 8 bits, with one shared scale for every 32 numbers. So it takes about half the memory, with small rounding errors.
+
 Start the 64k server again, now with the f16 cache (the default), and repeat the short calls:
 
 ```sh
